@@ -1,0 +1,17 @@
+{
+  "name": "book-hwpx-skill",
+  "owner": {
+    "name": "에듀포털"
+  },
+  "metadata": {
+    "description": "종이책 출간을 돕는 Claude Code 스킬 모음"
+  },
+  "plugins": [
+    {
+      "name": "book-hwpx",
+      "source": "./plugins/book-hwpx",
+      "description": "직접 쓴 원고를 A5 흑백 인쇄용 한글 파일(.hwpx)로 만드는 스킬",
+      "version": "1.0.0"
+    }
+  ]
+}

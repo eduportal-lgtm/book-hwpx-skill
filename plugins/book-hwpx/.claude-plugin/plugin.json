@@ -1,0 +1,8 @@
+{
+  "name": "book-hwpx",
+  "description": "직접 쓴 원고(.txt·.md·.docx)를 A5 흑백 인쇄용 한글 파일(.hwpx)로 만드는 스킬",
+  "version": "1.0.0",
+  "author": {
+    "name": "에듀포털"
+  }
+}
