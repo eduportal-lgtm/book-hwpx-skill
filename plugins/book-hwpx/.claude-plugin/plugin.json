@@ -4,5 +4,7 @@
   "version": "1.0.1",
   "author": {
     "name": "에듀포털"
-  }
+  },
+  "license": "CC-BY-NC-4.0",
+  "repository": "https://github.com/eduportal-lgtm/book-hwpx-skill"
 }
