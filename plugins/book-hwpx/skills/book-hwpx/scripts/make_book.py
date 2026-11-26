@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""원고(.txt/.md/.docx)를 A5 흑백 인쇄용 한글 파일(.hwpx)로 만든다.
+"""원고(.txt/.md/.docx)를 에듀포털 서식(A5 흑백) 인쇄용 한글 파일(.hwpx)로 만든다.
 
 파이썬 표준 라이브러리만 쓴다(설치할 것 없음). 한글 프로그램이 없어도 파일은 만들어지고,
 열어 보기·인쇄는 한글 2014 이상 또는 무료 한컴오피스 뷰어로 한다.
@@ -8,7 +8,8 @@
   # 장 제목        → 새 쪽에서 시작하는 장 제목
   ## 소제목        → 굵은 소제목
   > 문장           → 테두리 상자(인용·정리 글)
-  * * *  또는 ***  → 장면 바꿈 표시(가운데 별)
+  * * *, ***, ---  → 장면 바꿈 표시(가운데 별)
+  **굵게**         → 별표는 지우고 글만 남긴다
   나머지 한 줄      → 본문 한 문단 (빈 줄은 무시)
   워드(.docx)는 '제목 1' → 장 제목, '제목 2' → 소제목으로 읽는다.
 
@@ -25,12 +26,16 @@ from xml.sax.saxutils import escape
 
 MM = 283.465  # 1mm = 283.465 HWPUNIT
 
-# ---- 판형(대표님 기준: A5 도련 포함 154×216, 여백 안쪽 28·바깥 23·위아래 18) ----
+# ---- 판형: 에듀포털 서식(A5 국판) ----
+# A5 도련 포함 154×216, 맞쪽, 여백 안쪽 28·바깥 23·위아래 18, 머리말 7·꼬리말 13
 PAGE_W, PAGE_H = round(154 * MM), round(216 * MM)
 M_IN, M_OUT, M_TOP, M_BOT = round(28 * MM), round(23 * MM), round(18 * MM), round(18 * MM)
-M_HEAD, M_FOOT = 0, round(8 * MM)
+M_HEAD, M_FOOT = round(7 * MM), round(13 * MM)
 BODY_PT = 10.5          # 본문 글자 크기
-LINE_PCT = 160          # 줄 간격 %
+BODY_RATIO = 104        # 장평 %
+BODY_SPACING = -5       # 자간 %
+LINE_PCT = 200          # 줄 간격 %
+FOOT_PT = 8             # 꼬리말(쪽 번호 줄) 글자 크기
 
 NS = ('xmlns:ha="http://www.hancom.co.kr/hwpml/2011/app" '
       'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" '
@@ -49,7 +54,32 @@ NS = ('xmlns:ha="http://www.hancom.co.kr/hwpml/2011/app" '
       'xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"')
 XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'
 LANGS = ["HANGUL", "LATIN", "HANJA", "JAPANESE", "OTHER", "SYMBOL", "USER"]
-FONTS = ["함초롬바탕", "함초롬돋움"]  # 0 = 본문(바탕), 1 = 제목(돋움)
+# 0 = 본문, 1 = 제목. 기본은 KoPubWorld바탕체(무료·상업용 가능). --본문글꼴·--제목글꼴로 바꾼다
+FONTS = ["KoPubWorld바탕체 Light", "KoPubWorld바탕체 Bold"]
+# 쪽 번호는 꼬리말로: 짝수 쪽 왼쪽 아래 "쪽 번호 + 책 제목", 홀수 쪽 오른쪽 아래 "장 제목 + 쪽 번호"
+
+
+def font_installed(face):
+    """윈도에 깔린 글꼴인지 본다. 함초롬 글꼴은 한글 프로그램이 따로 들고 있어 늘 있는 것으로 친다."""
+    if face.startswith("함초롬"):
+        return True
+    try:
+        import winreg
+    except ImportError:  # 맥·리눅스: 확인 생략
+        return True
+    key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
+    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                i = 0
+                while True:
+                    name = winreg.EnumValue(k, i)[0]
+                    if face.replace(" ", "").lower() in name.replace(" ", "").lower():
+                        return True
+                    i += 1
+        except OSError:
+            continue
+    return False
 
 # 한글 기본 문단 번호 정의(한글이 만든 파일에서 그대로 가져옴)
 NUMBERINGS = '<hh:numberings itemCnt="1"><hh:numbering id="1" start="0"><hh:paraHead start="1" level="1" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="DIGIT" charPrIDRef="4294967295" checkable="0">^1.</hh:paraHead><hh:paraHead start="1" level="2" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="HANGUL_SYLLABLE" charPrIDRef="4294967295" checkable="0">^2.</hh:paraHead><hh:paraHead start="1" level="3" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="DIGIT" charPrIDRef="4294967295" checkable="0">^3)</hh:paraHead><hh:paraHead start="1" level="4" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="HANGUL_SYLLABLE" charPrIDRef="4294967295" checkable="0">^4)</hh:paraHead><hh:paraHead start="1" level="5" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="DIGIT" charPrIDRef="4294967295" checkable="0">(^5)</hh:paraHead><hh:paraHead start="1" level="6" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="HANGUL_SYLLABLE" charPrIDRef="4294967295" checkable="0">(^6)</hh:paraHead><hh:paraHead start="1" level="7" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="CIRCLED_DIGIT" charPrIDRef="4294967295" checkable="1">^7</hh:paraHead><hh:paraHead start="1" level="8" align="LEFT" useInstWidth="0" autoIndent="0" widthAdjust="0" textOffsetType="PERCENT" textOffset="0" numFormat="DIGIT" charPrIDRef="0" checkable="0"/><hh:paraHead start="1" level="9" align="LEFT" useInstWidth="0" autoIndent="0" widthAdjust="0" textOffsetType="PERCENT" textOffset="0" numFormat="DIGIT" charPrIDRef="0" checkable="0"/><hh:paraHead start="1" level="10" align="LEFT" useInstWidth="0" autoIndent="0" widthAdjust="0" textOffsetType="PERCENT" textOffset="0" numFormat="DIGIT" charPrIDRef="0" checkable="0"/></hh:numbering></hh:numberings>'
@@ -79,8 +109,8 @@ def read_docx(path):
 
 
 def classify(line):
-    s = line.strip()
-    if re.fullmatch(r"(\*\s*){3,}", s):
+    s = re.sub(r"\*\*(.+?)\*\*", r"\1", line.strip())   # 마크다운 굵게 표시(**)는 지운다
+    if re.fullmatch(r"(\*\s*){3,}|-{3,}", s):
         return ("break", "*  *  *")
     if s.startswith("## "):
         return ("sub", s[3:].strip())
@@ -116,23 +146,23 @@ def read_manuscript(path):
 
 
 # ----------------------------------------------------------------- header.xml
-def char_pr(i, pt, font, bold=False):
+def char_pr(i, pt, font, bold=False, ratio=100, spacing=0):
     h = round(pt * 100)
     refs = " ".join(f'{k}="{font}"' for k in ["hangul", "latin", "hanja", "japanese", "other", "symbol", "user"])
     same = lambda v: " ".join(f'{k}="{v}"' for k in ["hangul", "latin", "hanja", "japanese", "other", "symbol", "user"])
     return (f'<hh:charPr id="{i}" height="{h}" textColor="#000000" shadeColor="none" useFontSpace="0" '
-            f'useKerning="0" symMark="NONE" borderFillIDRef="2"><hh:fontRef {refs}/><hh:ratio {same(100)}/>'
-            f'<hh:spacing {same(0)}/><hh:relSz {same(100)}/><hh:offset {same(0)}/>'
+            f'useKerning="0" symMark="NONE" borderFillIDRef="2"><hh:fontRef {refs}/><hh:ratio {same(ratio)}/>'
+            f'<hh:spacing {same(spacing)}/><hh:relSz {same(100)}/><hh:offset {same(0)}/>'
             + ("<hh:bold/>" if bold else "") +
             '<hh:underline type="NONE" shape="SOLID" color="#000000"/><hh:strikeout shape="NONE" color="#000000"/>'
             '<hh:outline type="NONE"/><hh:shadow type="NONE" color="#B2B2B2" offsetX="10" offsetY="10"/></hh:charPr>')
 
 
-def para_pr(i, align="JUSTIFY", indent=0, left=0, right=0, prev=0, nxt=0, keep_next=0, border=1, boff=0):
+def para_pr(i, align="JUSTIFY", indent=0, left=0, right=0, prev=0, nxt=0, keep_next=0, border=1, boff=0, line=None):
     m = (f'<hh:margin><hc:intent value="{indent}" unit="HWPUNIT"/><hc:left value="{left}" unit="HWPUNIT"/>'
          f'<hc:right value="{right}" unit="HWPUNIT"/><hc:prev value="{prev}" unit="HWPUNIT"/>'
          f'<hc:next value="{nxt}" unit="HWPUNIT"/></hh:margin>'
-         f'<hh:lineSpacing type="PERCENT" value="{LINE_PCT}" unit="HWPUNIT"/>')
+         f'<hh:lineSpacing type="PERCENT" value="{line or LINE_PCT}" unit="HWPUNIT"/>')
     return (f'<hh:paraPr id="{i}" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="1" '
             f'suppressLineNumbers="0" checked="0"><hh:align horizontal="{align}" vertical="BASELINE"/>'
             f'<hh:heading type="NONE" idRef="0" level="0"/>'
@@ -158,7 +188,7 @@ def border_fill(i, line="NONE", fill=False):
 # 글자 모양 번호
 C_BODY, C_CHAP, C_SUB, C_BOX, C_PNUM, C_TITLE, C_AUTHOR = range(7)
 # 문단 모양 번호
-P_BODY, P_CHAP, P_SUB, P_BOX, P_CENTER, P_TITLE = range(6)
+P_BODY, P_CHAP, P_SUB, P_BOX, P_CENTER, P_TITLE, P_FOOT_L, P_FOOT_R = range(8)
 
 
 def header_xml():
@@ -168,8 +198,9 @@ def header_xml():
             f'weight="6" proportion="0" contrast="0" strokeVariation="1" armStyle="1" letterform="1" '
             f'midline="1" xHeight="1"/></hh:font>' for i, f in enumerate(FONTS)) + "</hh:fontface>"
         for lang in LANGS)
-    chars = [char_pr(C_BODY, BODY_PT, 0), char_pr(C_CHAP, 16, 1, True), char_pr(C_SUB, 12, 1, True),
-             char_pr(C_BOX, BODY_PT - 0.5, 0), char_pr(C_PNUM, 9, 0), char_pr(C_TITLE, 22, 1, True),
+    body = dict(ratio=BODY_RATIO, spacing=BODY_SPACING)
+    chars = [char_pr(C_BODY, BODY_PT, 0, **body), char_pr(C_CHAP, 16, 1, True), char_pr(C_SUB, 12, 1, True),
+             char_pr(C_BOX, BODY_PT - 0.5, 0, **body), char_pr(C_PNUM, FOOT_PT, 0), char_pr(C_TITLE, 22, 1, True),
              char_pr(C_AUTHOR, 12, 0)]
     ind = round(BODY_PT * 100)  # 첫 줄 한 글자 들여쓰기
     paras = [para_pr(P_BODY, indent=ind),
@@ -178,7 +209,8 @@ def header_xml():
              para_pr(P_BOX, left=round(4 * MM), right=round(4 * MM), prev=round(3 * MM), nxt=round(3 * MM),
                      border=3, boff=round(2.5 * MM)),
              para_pr(P_CENTER, align="CENTER", prev=round(3 * MM), nxt=round(3 * MM)),
-             para_pr(P_TITLE, align="CENTER", prev=round(50 * MM), nxt=round(10 * MM))]
+             para_pr(P_TITLE, align="CENTER", prev=round(50 * MM), nxt=round(10 * MM)),
+             para_pr(P_FOOT_L, align="LEFT", line=100), para_pr(P_FOOT_R, align="RIGHT", line=100)]
     styles = [("바탕글", "Normal", P_BODY, C_BODY), ("장 제목", "Chapter", P_CHAP, C_CHAP),
               ("소제목", "Subheading", P_SUB, C_SUB), ("상자 글", "Box", P_BOX, C_BOX),
               ("가운데", "Center", P_CENTER, C_BODY), ("책 제목", "Book Title", P_TITLE, C_TITLE)]
@@ -200,7 +232,31 @@ def header_xml():
 
 
 # ----------------------------------------------------------------- section0.xml
-STYLE_OF = {P_BODY: 0, P_CHAP: 1, P_SUB: 2, P_BOX: 3, P_CENTER: 4, P_TITLE: 5}
+STYLE_OF = {P_BODY: 0, P_CHAP: 1, P_SUB: 2, P_BOX: 3, P_CENTER: 4, P_TITLE: 5, P_FOOT_L: 0, P_FOOT_R: 0}
+_CTRL_ID = [1000]
+
+
+def footer_ctrl(page_type, text):
+    """꼬리말 조판 부호. EVEN = 짝수(왼쪽) 쪽: 쪽 번호 + 글, ODD = 홀수(오른쪽) 쪽: 글 + 쪽 번호(오른쪽 정렬).
+    장 제목 문단마다 ODD 꼬리말을 새로 넣으면 그 쪽부터 장 제목이 바뀐다."""
+    _CTRL_ID[0] += 1
+    num = ('<hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" '
+           'prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl>')
+    t = f'<hp:t>{escape(text)}</hp:t>' if text else ''
+    gap = '<hp:t>    </hp:t>' if text else ''
+    inner = (num + gap + t) if page_type == "EVEN" else (t + gap + num)
+    ppr = P_FOOT_L if page_type == "EVEN" else P_FOOT_R
+    width = PAGE_W - M_IN - M_OUT
+    return (f'<hp:ctrl><hp:footer id="{_CTRL_ID[0]}" applyPageType="{page_type}">'
+            f'<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" '
+            f'linkListNextIDRef="0" textWidth="{width}" textHeight="{M_FOOT}" hasTextRef="0" hasNumRef="0">'
+            f'<hp:p id="0" paraPrIDRef="{ppr}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+            f'<hp:run charPrIDRef="{C_PNUM}">{inner}</hp:run></hp:p></hp:subList></hp:footer></hp:ctrl>')
+
+
+# 제목 쪽에는 꼬리말(쪽 번호)을 감춘다
+PAGE_HIDING = ('<hp:ctrl><hp:pageHiding hideHeader="0" hideFooter="1" hideMasterPage="0" hideBorder="0" '
+               'hideFill="0" hidePageNum="1"/></hp:ctrl>')
 
 
 def sec_pr():
@@ -226,12 +282,14 @@ def sec_pr():
             f'{pbf}</hp:secPr>')
 
 
-def para(pid, ppr, cpr, text, page_break=False, first=False):
+def para(pid, ppr, cpr, text, page_break=False, first=False, ctrls=""):
     head = ""
     if first:
         head = (f'<hp:run charPrIDRef="{cpr}">{sec_pr()}'
                 '<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl>'
-                '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar=""/></hp:ctrl></hp:run>')
+                f'{ctrls}</hp:run>')
+    elif ctrls:
+        head = f'<hp:run charPrIDRef="{cpr}">{ctrls}</hp:run>'
     body = f'<hp:run charPrIDRef="{cpr}"><hp:t>{escape(text)}</hp:t></hp:run>' if text else f'<hp:run charPrIDRef="{cpr}"/>'
     return (f'<hp:p id="{pid}" paraPrIDRef="{ppr}" styleIDRef="{STYLE_OF[ppr]}" pageBreak="{1 if page_break else 0}" '
             f'columnBreak="0" merged="0">{head}{body}</hp:p>')
@@ -239,29 +297,39 @@ def para(pid, ppr, cpr, text, page_break=False, first=False):
 
 def section_xml(items, title=None, author=None):
     out, pid = [], 0
-    blocks = []
+    blocks = []          # (문단 모양, 글자 모양, 글, 새 쪽, 붙일 조판 부호)
+    book = title or ""
     if title:
-        blocks.append((P_TITLE, C_TITLE, title, False))
+        blocks.append((P_TITLE, C_TITLE, title, False, PAGE_HIDING))
         if author:
-            blocks.append((P_CENTER, C_AUTHOR, author, False))
+            blocks.append((P_CENTER, C_AUTHOR, author, False, ""))
     seen_chapter = False
+    n_title = len(blocks)  # 제목 쪽 문단 수: 본문 첫 문단은 새 쪽에서 시작
     for kind, text in items:
         if kind == "chapter":
             brk = bool(blocks)  # 맨 처음이 아니면 새 쪽에서 시작
-            blocks.append((P_CHAP, C_CHAP, text, brk))
+            # 홀수 쪽 꼬리말을 이 장 제목으로 바꾼다
+            blocks.append((P_CHAP, C_CHAP, text, brk, footer_ctrl("ODD", text)))
             seen_chapter = True
         elif kind == "sub":
-            blocks.append((P_SUB, C_SUB, text, False))
+            blocks.append((P_SUB, C_SUB, text, False, ""))
         elif kind == "box":
-            blocks.append((P_BOX, C_BOX, text, False))
+            blocks.append((P_BOX, C_BOX, text, False, ""))
         elif kind == "break":
-            blocks.append((P_CENTER, C_BODY, text, False))
+            blocks.append((P_CENTER, C_BODY, text, False, ""))
         else:
-            blocks.append((P_BODY, C_BODY, text, False))
+            blocks.append((P_BODY, C_BODY, text, False, ""))
     if not blocks:
         sys.exit("원고에 글이 없습니다.")
-    for i, (ppr, cpr, text, brk) in enumerate(blocks):
-        out.append(para(pid, ppr, cpr, text, page_break=brk, first=(i == 0)))
+    if n_title and len(blocks) > n_title:
+        b = blocks[n_title]
+        blocks[n_title] = b[:3] + (True,) + b[4:]
+    # 첫 문단에 짝수 쪽 꼬리말(책 제목)과, 장 제목이 나오기 전까지 쓸 홀수 쪽 꼬리말(책 제목)을 단다
+    p0 = blocks[0]
+    first_ctrls = footer_ctrl("EVEN", book) + ("" if p0[0] == P_CHAP else footer_ctrl("ODD", book)) + p0[4]
+    blocks[0] = p0[:4] + (first_ctrls,)
+    for i, (ppr, cpr, text, brk, ctrls) in enumerate(blocks):
+        out.append(para(pid, ppr, cpr, text, page_break=brk, first=(i == 0), ctrls=ctrls))
         pid += 1
     return XML + f'<hs:sec {NS}>' + "".join(out) + "</hs:sec>", seen_chapter
 
@@ -316,12 +384,20 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
-    ap =argparse.ArgumentParser(description="원고를 A5 흑백 인쇄용 한글 파일(.hwpx)로 만듭니다.")
+    ap = argparse.ArgumentParser(description="원고를 에듀포털 서식(A5 흑백) 인쇄용 한글 파일(.hwpx)로 만듭니다.")
     ap.add_argument("원고", help="원고 파일(.txt / .md / .docx)")
     ap.add_argument("--제목", dest="title", help="책 제목(넣으면 첫 쪽에 제목 쪽을 만듭니다)")
     ap.add_argument("--저자", dest="author", help="지은이 이름")
     ap.add_argument("--출력", dest="out", help="저장할 파일 이름(기본: 원고이름_인쇄용.hwpx)")
+    ap.add_argument("--본문글꼴", dest="body_font", default=FONTS[0], help="본문 글꼴 이름(기본: KoPubWorld바탕체 Light)")
+    ap.add_argument("--제목글꼴", dest="head_font", default=FONTS[1], help="장 제목·소제목 글꼴 이름(기본: KoPubWorld바탕체 Bold)")
+    ap.add_argument("--안쪽", dest="inner", type=float, default=28, help="안쪽(책 접히는 쪽) 여백 mm(기본 28)")
+    ap.add_argument("--바깥", dest="outer", type=float, default=23, help="바깥쪽 여백 mm(기본 23)")
     a = ap.parse_args()
+    FONTS[0], FONTS[1] = a.body_font, a.head_font
+    global M_IN, M_OUT
+    M_IN, M_OUT = round(a.inner * MM), round(a.outer * MM)
+    missing = [f for f in dict.fromkeys(FONTS) if not font_installed(f)]
 
     items = read_manuscript(a.원고)
     out = a.out or os.path.splitext(a.원고)[0] + "_인쇄용.hwpx"
@@ -331,10 +407,14 @@ def main():
 
     chars = sum(len(t) for _, t in items)
     n = {k: sum(1 for kk, _ in items if kk == k) for k in ("chapter", "sub", "box", "body")}
-    pages = round(chars / 620 + n["chapter"] * 0.6)  # A5·10.5pt·160% 기준 어림
+    pages = round(chars / 590 + n["chapter"] * 0.6 + (1 if a.title else 0))  # A5·10.5pt·200% 기준 어림
     print(f"완성: {out}")
     print(f"  장 {n['chapter']}개 · 소제목 {n['sub']}개 · 상자 {n['box']}개 · 본문 문단 {n['body']}개")
     print(f"  글자 수 {chars:,}자 → 예상 약 {pages}쪽 (정확한 쪽수는 한글에서 열어 확인)")
+    print(f"  글꼴 본문 {FONTS[0]} · 제목 {FONTS[1]} / 여백 안쪽 {a.inner:g}mm · 바깥 {a.outer:g}mm")
+    if missing:
+        print(f"  주의: 이 컴퓨터에 '{', '.join(missing)}' 글꼴이 없습니다. 한글에서 다른 글꼴로 바뀌어 보입니다. "
+              "글꼴을 설치하거나 인쇄소에는 PDF로 넘겨 주세요.")
     if not has_chapter:
         print("  알림: '# 장 제목' 줄이 없습니다. 장마다 새 쪽에서 시작하게 하려면 '# '로 시작하는 줄을 넣어 주세요.")
     if pages >= 250:
