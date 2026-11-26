@@ -9,7 +9,7 @@ Claude Code에서 아래 두 줄을 차례로 입력하세요.
 
 ```
 /plugin marketplace add eduportal-lgtm/book-hwpx-skill
-/plugin install book-hwpx@book-hwpx-skill
+/plugin install book-hwpx@eduportal
 ```
 
 설치 뒤 Claude Code를 다시 열면 됩니다.
